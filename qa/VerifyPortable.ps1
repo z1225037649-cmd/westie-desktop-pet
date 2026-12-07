@@ -127,8 +127,9 @@ if ($extraFiles.Count) {
 
 # Freshness is deliberately separate from package consistency: even an older
 # source timestamp or identical EXE copies cannot establish what source was built.
-$sourceInputs = @('Program.cs', 'WestieModel.cs', 'SculptedCoat.cs', 'CorgiSprite.cs', 'assets\corgi-hd.png', 'PetWindow.cs',
-    'app.manifest', 'build.ps1', 'assets\westie-home.ico')
+$sourceInputs = @('Program.cs', 'WestieModel.cs', 'GeneratedWestie.cs', 'SculptedCoat.cs', 'CorgiSprite.cs', 'CorgiFrames.cs', 'PetWindow.cs',
+    'app.manifest', 'build.ps1', 'assets\westie-home.ico', 'assets\corgi-animation.frames',
+    'assets\westie-generated.mesh', 'assets\westie-generated.png', 'assets\companion-westie.png', 'assets\companion-corgi.png')
 $rootTime = (Get-Item -LiteralPath $rootExecutable).LastWriteTimeUtc
 $newerSources = @($sourceInputs | ForEach-Object {
     $path = Join-Path $root $_

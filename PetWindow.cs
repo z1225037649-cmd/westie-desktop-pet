@@ -143,8 +143,13 @@ namespace WestiePet
         ContextMenu petContextMenu;
         Viewport3D homePreview;
         TextBlock homeStatus;
+        TextBlock homeTitle;
         TextBlock homeBreedDescription;
-        ComboBox breedChoice;
+        TextBox homePetName;
+        Button toolbarSleepButton, homeSleepButton, toolbarPetButton, toolbarHomeButton, homePetActionButton;
+        ListBox breedChoice;
+        readonly TextBlock[] companionNames = new TextBlock[2], companionDetails = new TextBlock[2];
+        Forms.ToolStripMenuItem trayShow, trayHide, trayHome, trayRecover;
         Point[] westieHitShape;
         Point3D[] generatedHitPoints;
         byte[] generatedHitMask;
@@ -152,7 +157,6 @@ namespace WestiePet
         bool hitFacesLeft;
         CheckBox startup;
         CheckBox roamOption;
-        TextBlock homeModelHint;
         string mode = "idle";
         double stateStart, stateUntil, bubbleUntil = 9, nextAction = 22, lastTick;
         string frameStatsMode;
@@ -175,7 +179,7 @@ namespace WestiePet
         double dragLeft, dragTop;
         int affection, treats;
         public bool TestFailed { get; private set; }
-        static readonly Brush Ink = Brush("#2B443D"), Muted = Brush("#78867D"), Sage = Brush("#6B927E"), Paper = Brush("#FCFBF6");
+        static readonly Brush Ink = Brush("#2B443D"), Muted = Brush("#5F6B63"), Sage = Brush("#4F7A64"), Paper = Brush("#FCFBF6");
         static readonly Brush TreatEffect = Brush("#C4A165"), HeartEffect = Brush("#D98D87");
 
         public PetWindow(PetSettings settings, bool verify, bool startQuietly = false, bool runSelfTest = true)
@@ -184,7 +188,7 @@ namespace WestiePet
             settings.Breed = PetSettings.ReadBreed(settings.Breed);
             model = new WestieModel(settings.Breed); models.Add(settings.Breed, model);
             affection = settings.Affection; treats = settings.Treats;
-            Title = "小白 · " + BreedName + "桌面宠物";
+            Title = PetName + " · " + BreedName + "桌面宠物";
             Icon = HomeWindowIcon;
             Width = 320 * settings.Size; Height = 350 * settings.Size;
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
@@ -249,7 +253,7 @@ namespace WestiePet
             bubble.HorizontalAlignment = HorizontalAlignment.Center; bubble.VerticalAlignment = VerticalAlignment.Top;
             bubble.IsHitTestVisible = false;
             bubble.Margin = new Thickness(0, 0, 0, 14);
-            bubbleText.Text = "你好呀，我是小白。右键看看我的小窝！";
+            bubbleText.Text = "你好呀，我是" + PetName + "。右键看看我的小窝！";
             bubbleText.FontSize = 14; bubbleText.Foreground = Ink; bubbleText.TextWrapping = TextWrapping.Wrap;
             TextOptions.SetTextFormattingMode(bubbleText, TextFormattingMode.Display);
             bubble.Child = bubbleText;
@@ -275,11 +279,15 @@ namespace WestiePet
             toolbar.BorderBrush = Brush("#D6E0D2"); toolbar.BorderThickness = new Thickness(1);
             toolbar.Padding = new Thickness(5, 3, 5, 3); toolbar.HorizontalAlignment = HorizontalAlignment.Center;
             StackPanel actions = new StackPanel { Orientation = Orientation.Horizontal };
-            actions.Children.Add(SmallButton("摸摸", "摸摸小白 (空格)", delegate { Act("pet"); }));
+            toolbarPetButton = SmallButton("摸摸", "摸摸" + PetName + " (空格)", delegate { Act("pet"); });
+            actions.Children.Add(toolbarPetButton);
             actions.Children.Add(SmallButton("喂食", "给一块小饼干 (F)", delegate { Act("feed"); }));
             actions.Children.Add(SmallButton("玩球", "一起玩球 (B)", delegate { Act("play"); }));
-            actions.Children.Add(SmallButton("小窝", "打开小白的小窝", ShowHome));
-            foreach (Button button in actions.Children) { button.MinWidth = 54; button.MinHeight = 34; }
+            toolbarSleepButton = SmallButton("睡觉", "睡觉 / 叫醒 (S)", delegate { Act(mode == "sleep" ? "wake" : "sleep"); });
+            actions.Children.Add(toolbarSleepButton);
+            toolbarHomeButton = SmallButton("小窝", "打开" + PetName + "的小窝", ShowHome);
+            actions.Children.Add(toolbarHomeButton);
+            foreach (Button button in actions.Children) { button.MinWidth = 50; button.MinHeight = 34; }
             toolbar.Child = actions;
             // A separate popup keeps its hit area and text size even at the smallest pet size.
             // The grace period lets the pointer cross transparent space to the buttons.
@@ -426,10 +434,12 @@ namespace WestiePet
 
         static Color BrushColor(string value) { return (Color)ColorConverter.ConvertFromString(value); }
         static Brush Brush(string value) { var b = new SolidColorBrush(BrushColor(value)); b.Freeze(); return b; }
-        static readonly ImageSource HomeWindowIcon = LoadHomeWindowIcon();
-        static ImageSource LoadHomeWindowIcon()
+        static readonly ImageSource HomeWindowIcon = LoadEmbeddedImage("WestiePet.HomeIcon");
+        static readonly ImageSource WestiePortrait = LoadEmbeddedImage("WestiePet.CompanionWestie");
+        static readonly ImageSource CorgiPortrait = LoadEmbeddedImage("WestiePet.CompanionCorgi");
+        static ImageSource LoadEmbeddedImage(string resource)
         {
-            using (Stream stream = typeof(PetWindow).Assembly.GetManifestResourceStream("WestiePet.HomeIcon"))
+            using (Stream stream = typeof(PetWindow).Assembly.GetManifestResourceStream(resource))
             {
                 if (stream == null) return null;
                 BitmapFrame icon = BitmapFrame.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
@@ -569,13 +579,85 @@ namespace WestiePet
             settings.Affection = affection; settings.Treats = treats;
             if (!verify) settings.Save();
         }
+        string PetName { get { return settings.Name; } }
         string BreedName { get { return settings.Breed == "corgi" ? "柯基" : "西高地"; } }
-        string ModelDescription { get { return model.IsPreRendered ? "柯基 · 连续互动动画" : "立体西高地 · 细毛与完整互动"; } }
-        const string ArtworkHint = "支持眨眼、摸摸、咬食、拨球、浅伏休息和起身。睡觉时会先醒来再接续互动；朝向使用镜像，暂不支持自由散步。";
+        string ModelDescription { get { return model.IsPreRendered ? "喜欢摸摸、点心和一起玩球。" : "喜欢摸摸、小饼干，也可以自由散步。"; } }
+
+        void CommitHomeName()
+        {
+            if (homePetName == null) return;
+            settings.Name = PetSettings.ReadName(homePetName.Text, PetSettings.DefaultName(settings.Breed));
+            homePetName.Text = settings.Name;
+        }
+
+        void UpdateActionLabels()
+        {
+            string label = mode == "sleep" ? "叫醒" : "睡觉";
+            if (toolbarSleepButton != null) toolbarSleepButton.Content = label;
+            if (homeSleepButton != null) homeSleepButton.Content = label;
+        }
+
+        void RefreshNameSurfaces()
+        {
+            Title = PetName + " · " + BreedName + "桌面宠物";
+            if (tray != null) tray.Text = Title;
+            if (home != null) home.Title = PetName + "的小窝";
+            if (homeTitle != null) homeTitle.Text = PetName + "的小窝";
+            if (homePetName != null) homePetName.Text = PetName;
+            if (trayShow != null) trayShow.Text = "显示" + PetName;
+            if (trayHide != null) trayHide.Text = "暂时隐藏" + PetName;
+            if (trayHome != null) trayHome.Text = "打开" + PetName + "的小窝";
+            if (trayRecover != null) trayRecover.Text = "找回" + PetName;
+            if (toolbarPetButton != null) toolbarPetButton.ToolTip = "摸摸" + PetName + " (空格)";
+            if (toolbarHomeButton != null) toolbarHomeButton.ToolTip = "打开" + PetName + "的小窝";
+            if (homePetActionButton != null) homePetActionButton.ToolTip = "摸摸" + PetName;
+            if (bubbleText != null && bubbleText.Text.StartsWith("你好呀，我是", StringComparison.Ordinal))
+                bubbleText.Text = "你好呀，我是" + PetName + "。右键看看我的小窝！";
+            if (homeStatus != null) homeStatus.Text = StatusText();
+            RefreshCompanionCards();
+        }
+
+        void RefreshCompanionCards()
+        {
+            if (breedChoice == null) return;
+            for (int index = 0; index < 2; index++)
+            {
+                string breed = index == 1 ? "corgi" : "westie";
+                string name = PetSettings.ReadName(settings.ProfileForBreed(breed).Name, PetSettings.DefaultName(breed));
+                string kind = index == 1 ? "柯基" : "西高地";
+                if (companionNames[index] != null) companionNames[index].Text = name;
+                if (companionDetails[index] != null)
+                    companionDetails[index].Text = kind + (settings.Breed == breed ? " · 陪伴中" : "");
+                ListBoxItem card = breedChoice.Items[index] as ListBoxItem;
+                if (card != null)
+                {
+                    card.ToolTip = name + " · " + kind;
+                    System.Windows.Automation.AutomationProperties.SetName(card, name + " · " + kind);
+                }
+            }
+        }
+
+        void RefreshPartnerUi()
+        {
+            RefreshNameSurfaces();
+            if (breedChoice != null) breedChoice.SelectedIndex = settings.Breed == "corgi" ? 1 : 0;
+            if (homeBreedDescription != null) homeBreedDescription.Text = ModelDescription;
+            if (roamOption != null)
+            {
+                roamOption.Visibility = model.IsPreRendered ? Visibility.Collapsed : Visibility.Visible;
+                roamOption.IsEnabled = !model.IsPreRendered;
+                roamOption.IsChecked = settings.Roam && !model.IsPreRendered;
+            }
+            UpdateActionLabels();
+        }
 
         internal void SwitchBreed(string breed)
         {
             breed = PetSettings.ReadBreed(breed);
+            CommitHomeName();
+            settings.Affection = affection; settings.Treats = treats;
+            settings.Breed = breed;
+            affection = settings.Affection; treats = settings.Treats;
             if (model.Breed != breed)
             {
                 WestieModel next;
@@ -596,17 +678,10 @@ namespace WestiePet
                 ((ModelVisual3D)viewport.Children[0]).Content = model.Scene;
                 ((OrthographicCamera)viewport.Camera).Width = 2.95;
                 if (homePreview != null) ((ModelVisual3D)homePreview.Children[0]).Content = model.Scene;
-                if (homePreview != null) ((OrthographicCamera)homePreview.Camera).Width = 3.20;
+                if (homePreview != null) ((OrthographicCamera)homePreview.Camera).Width = model.IsPreRendered ? 3.20 : 3.50;
             }
-            settings.Breed = breed;
             UpdateBreedHitArea();
-            Title = "小白 · " + BreedName + "桌面宠物";
-            if (tray != null) tray.Text = Title;
-            if (breedChoice != null) breedChoice.SelectedIndex = breed == "corgi" ? 1 : 0;
-            if (homeBreedDescription != null) homeBreedDescription.Text = ModelDescription;
-            if (homeModelHint != null) homeModelHint.Visibility = model.IsPreRendered ? Visibility.Visible : Visibility.Collapsed;
-            if (roamOption != null) { roamOption.IsEnabled = !model.IsPreRendered; roamOption.IsChecked = settings.Roam && !model.IsPreRendered; }
-            if (homeStatus != null) homeStatus.Text = StatusText();
+            RefreshPartnerUi();
             if (!verify) SaveSettings();
             PositionDialogue();
             UpdateRenderingSubscription();
@@ -696,6 +771,7 @@ namespace WestiePet
             targetHeading = state == "play" && model.GeneratedPet != null ? heading
                 : state == "walk" ? (walkDirection < 0 ? -68 : 68) : 52;
             if (homeStatus != null) homeStatus.Text = StatusText();
+            UpdateActionLabels();
             nextGeneratedFrame = 0;
             nextSleepingModelFrame = 0;
             UpdateRenderingSubscription();
@@ -704,7 +780,7 @@ namespace WestiePet
         {
             string state = mode == "sleep" ? "正在做一个饼干味的梦" : mode == "walk" ? "正在认真巡视桌面" : mode == "feed" ? "咔嚓咔嚓，真好吃" : mode == "play" ? "今天也要开心玩耍" : mode == "pet" ? "被摸摸了，心情很好" : "今天也在这里陪你";
             if (model.CorgiPet != null && model.CorgiPet.IsRecovering) state = "正在伸个懒腰，醒来再陪你";
-            return PetSettings.ReadName(settings.Name) + " · " + state + "\n摸摸 " + affection + " 次  ·  小饼干 " + treats + " 块";
+            return PetName + " · " + state + "\n摸摸 " + affection + " 次  ·  小饼干 " + treats + " 块";
         }
         void Act(string action)
         {
@@ -715,7 +791,7 @@ namespace WestiePet
             else if (action == "sleep") { SetState("sleep", 0); Say("我眯一会儿，你忙你的。 z Z", 5); }
             else if (action == "wake") { SetState("idle", 0); Say("醒啦！今天有什么好玩的？", 4); }
             else if (action == "walk") {
-                if (model.IsPreRendered) { Say("柯基暂不支持自由散步；切回西高地可自由散步。", 4); return; }
+                if (model.IsPreRendered) { Say("柯基还不能散步。", 4); return; }
                 walkDirection = random.Next(2) == 0 ? -1 : 1; SetState("walk", 6); Say("出发，巡视一下我的领地！", 3); }
             if (homeStatus != null) homeStatus.Text = StatusText();
         }
@@ -902,7 +978,7 @@ namespace WestiePet
             else if (e.Key == Key.B) Act("play");
             else if (e.Key == Key.S) Act(mode == "sleep" ? "wake" : "sleep");
             else if (e.Key == Key.R) {
-                if (model.IsPreRendered) { Say("柯基暂不支持自由散步；切回西高地可自由散步。", 4); }
+                if (model.IsPreRendered) { Say("柯基还不能散步。", 4); }
                 else { settings.Roam = !settings.Roam; SaveSettings(); Say(settings.Roam ? "好耶，可以自由散步啦。" : "我会乖乖待在这里。", 3); } }
             else return;
             e.Handled = true;
@@ -964,9 +1040,9 @@ namespace WestiePet
             manuallyHidden = true;
             ApplyPetVisibility();
         }
-        MenuItem AddMenu(ContextMenu menu, string title, Action action)
+        MenuItem AddMenu(ContextMenu menu, string title, Action action, string gesture = null)
         {
-            MenuItem item = new MenuItem { Header = title, Padding = new Thickness(12, 7, 12, 7) };
+            MenuItem item = new MenuItem { Header = title, InputGestureText = gesture, Padding = new Thickness(12, 7, 12, 7) };
             item.Click += delegate { action(); }; menu.Items.Add(item);
             return item;
         }
@@ -977,31 +1053,37 @@ namespace WestiePet
             ContextMenu menu = new ContextMenu { FontFamily = FontFamily, FontSize = 13, Background = Paper, Foreground = Ink, Padding = new Thickness(5) };
             petContextMenu = menu;
             menu.Closed += delegate { menuOpen = false; if (ReferenceEquals(petContextMenu, menu)) petContextMenu = null; };
-            AddMenu(menu, "小白的小窝…", ShowHome);
+            AddMenu(menu, PetName + "的小窝…", ShowHome);
             menu.Items.Add(new Separator());
-            AddMenu(menu, "摸摸脑袋     空格", delegate { Act("pet"); });
-            AddMenu(menu, "喂块饼干     F", delegate { Act("feed"); });
-            AddMenu(menu, "一起玩球     B", delegate { Act("play"); });
-            AddMenu(menu, mode == "sleep" ? "叫醒小白     S" : "睡个午觉     S", delegate { Act(mode == "sleep" ? "wake" : "sleep"); });
-            AddMenu(menu, "散步一圈", delegate { Act("walk"); }).IsEnabled = !model.IsPreRendered;
+            AddMenu(menu, "摸摸", delegate { Act("pet"); }, "空格");
+            AddMenu(menu, "喂食", delegate { Act("feed"); }, "F");
+            AddMenu(menu, "玩球", delegate { Act("play"); }, "B");
+            AddMenu(menu, mode == "sleep" ? "叫醒" : "睡觉", delegate { Act(mode == "sleep" ? "wake" : "sleep"); }, "S");
+            if (!model.IsPreRendered) AddMenu(menu, "散步一圈", delegate { Act("walk"); });
             menu.Items.Add(new Separator());
-            MenuItem breedMenu = new MenuItem { Header = "宠物模型", Padding = new Thickness(12, 7, 12, 7) };
+            MenuItem breedMenu = new MenuItem { Header = "换个伙伴", Padding = new Thickness(12, 7, 12, 7) };
             foreach (string breed in new[] { "westie", "corgi" })
             {
                 string selectedBreed = breed;
-                MenuItem item = new MenuItem { Header = breed == "corgi" ? "柯基" : "西高地",
+                PetProfileSettings profile = settings.ProfileForBreed(breed);
+                MenuItem item = new MenuItem { Header = profile.Name + " · " + (breed == "corgi" ? "柯基" : "西高地"),
                     IsCheckable = true, IsChecked = settings.Breed == breed, Padding = new Thickness(12, 7, 12, 7) };
                 item.Click += delegate { SwitchBreed(selectedBreed); }; breedMenu.Items.Add(item);
             }
             menu.Items.Add(breedMenu);
-            AddMenu(menu, (settings.Roam && !model.IsPreRendered ? "✓ " : "   ") + "自由散步", delegate { settings.Roam = !settings.Roam; if (!settings.Roam && mode == "walk") SetState("idle", 0); SaveSettings(); }).IsEnabled = !model.IsPreRendered;
-            AddMenu(menu, (settings.Topmost ? "✓ " : "   ") + "始终在最上面", delegate { Topmost = settings.Topmost = !settings.Topmost; SaveSettings(); });
-            AddMenu(menu, "大一点    滚轮向上", delegate { ChangeSize(settings.Size + .1); });
-            AddMenu(menu, "小一点    滚轮向下", delegate { ChangeSize(settings.Size - .1); });
+            if (!model.IsPreRendered)
+            {
+                MenuItem roam = AddMenu(menu, "自由散步", delegate { settings.Roam = !settings.Roam; if (!settings.Roam && mode == "walk") SetState("idle", 0); SaveSettings(); }, "R");
+                roam.IsCheckable = true; roam.IsChecked = settings.Roam;
+            }
+            MenuItem topmost = AddMenu(menu, "始终在最上面", delegate { Topmost = settings.Topmost = !settings.Topmost; SaveSettings(); });
+            topmost.IsCheckable = true; topmost.IsChecked = settings.Topmost;
+            AddMenu(menu, "变大", delegate { ChangeSize(settings.Size + .1); }, "滚轮向上");
+            AddMenu(menu, "变小", delegate { ChangeSize(settings.Size - .1); }, "滚轮向下");
             AddMenu(menu, "回到屏幕右下角", ResetPosition);
-            AddMenu(menu, "暂时隐藏小白", HidePet);
+            AddMenu(menu, "暂时隐藏" + PetName, HidePet);
             menu.Items.Add(new Separator());
-            AddMenu(menu, "让小白回家 · 退出", Close);
+            AddMenu(menu, "退出", Close);
             menu.PlacementTarget = viewport; menu.IsOpen = true;
         }
         void ResetPosition()
@@ -1021,15 +1103,82 @@ namespace WestiePet
             }
             tray.Text = Title;
             Forms.ContextMenuStrip menu = new Forms.ContextMenuStrip();
-            menu.Items.Add("显示小白", null, delegate { Dispatcher.BeginInvoke(new Action(ShowPet)); });
-            menu.Items.Add("暂时隐藏小白", null, delegate { Dispatcher.BeginInvoke(new Action(HidePet)); });
+            trayShow = (Forms.ToolStripMenuItem)menu.Items.Add("显示" + PetName, null, delegate { Dispatcher.BeginInvoke(new Action(ShowPet)); });
+            trayHide = (Forms.ToolStripMenuItem)menu.Items.Add("暂时隐藏" + PetName, null, delegate { Dispatcher.BeginInvoke(new Action(HidePet)); });
             menu.Items.Add(new Forms.ToolStripSeparator());
-            menu.Items.Add("打开小白的小窝", null, delegate { Dispatcher.BeginInvoke(new Action(ShowHome)); });
-            menu.Items.Add("找回小白", null, delegate { Dispatcher.BeginInvoke(new Action(delegate { ShowPet(); ResetPosition(); })); });
+            trayHome = (Forms.ToolStripMenuItem)menu.Items.Add("打开" + PetName + "的小窝", null, delegate { Dispatcher.BeginInvoke(new Action(ShowHome)); });
+            trayRecover = (Forms.ToolStripMenuItem)menu.Items.Add("找回" + PetName, null, delegate { Dispatcher.BeginInvoke(new Action(delegate { ShowPet(); ResetPosition(); })); });
             menu.Items.Add("退出", null, delegate { Dispatcher.BeginInvoke(new Action(Close)); });
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += delegate { Dispatcher.BeginInvoke(new Action(ShowHome)); };
             tray.Visible = true;
+        }
+
+        ListBox CreateCompanionChoice()
+        {
+            ListBox choice = new ListBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+                Padding = new Thickness(0), Margin = new Thickness(-3, 0, -3, 10), SelectionMode = SelectionMode.Single };
+            ScrollViewer.SetHorizontalScrollBarVisibility(choice, ScrollBarVisibility.Disabled);
+            ScrollViewer.SetVerticalScrollBarVisibility(choice, ScrollBarVisibility.Disabled);
+            System.Windows.Automation.AutomationProperties.SetName(choice, "换个伙伴");
+            FrameworkElementFactory columns = new FrameworkElementFactory(typeof(UniformGrid));
+            columns.SetValue(UniformGrid.ColumnsProperty, 2);
+            choice.ItemsPanel = new ItemsPanelTemplate(columns);
+            choice.ItemContainerStyle = CompanionCardStyle();
+            for (int index = 0; index < 2; index++)
+            {
+                Grid card = new Grid { Height = 52 };
+                card.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
+                card.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                Border portrait = new Border { Width = 40, Height = 48, HorizontalAlignment = HorizontalAlignment.Left,
+                    Background = Brush("#ECF1E9"), CornerRadius = new CornerRadius(10),
+                    Child = new Image { Source = index == 1 ? CorgiPortrait : WestiePortrait, Stretch = Stretch.UniformToFill,
+                        Clip = new RectangleGeometry(new Rect(0, 0, 40, 48), 10, 10) } };
+                card.Children.Add(portrait);
+                StackPanel identity = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
+                companionNames[index] = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = Ink,
+                    TextTrimming = TextTrimming.CharacterEllipsis };
+                companionDetails[index] = new TextBlock { FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 3, 0, 0) };
+                identity.Children.Add(companionNames[index]); identity.Children.Add(companionDetails[index]);
+                Grid.SetColumn(identity, 1); card.Children.Add(identity);
+                choice.Items.Add(new ListBoxItem { Content = card });
+            }
+            choice.SelectedIndex = settings.Breed == "corgi" ? 1 : 0;
+            choice.SelectionChanged += delegate {
+                if (choice.SelectedIndex < 0) return;
+                string selected = choice.SelectedIndex == 1 ? "corgi" : "westie";
+                if (selected != settings.Breed) SwitchBreed(selected);
+            };
+            return choice;
+        }
+
+        static Style CompanionCardStyle()
+        {
+            Style style = new Style(typeof(ListBoxItem));
+            style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+            style.Setters.Add(new Setter(FrameworkElement.MarginProperty, new Thickness(3, 0, 3, 0)));
+            style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(8)));
+            style.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.White));
+            style.Setters.Add(new Setter(Control.BorderBrushProperty, Brush("#D8DED5")));
+            style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(2)));
+            style.Setters.Add(new Setter(FrameworkElement.CursorProperty, Cursors.Hand));
+            FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(13));
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+            border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+            border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+            ControlTemplate template = new ControlTemplate(typeof(ListBoxItem)); template.VisualTree = border;
+            style.Setters.Add(new Setter(Control.TemplateProperty, template));
+            Trigger hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Control.BackgroundProperty, Brush("#EFF4EA"))); style.Triggers.Add(hover);
+            Trigger selected = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
+            selected.Setters.Add(new Setter(Control.BackgroundProperty, Brush("#E4EDDF")));
+            selected.Setters.Add(new Setter(Control.BorderBrushProperty, Sage)); style.Triggers.Add(selected);
+            Trigger focused = new Trigger { Property = UIElement.IsKeyboardFocusWithinProperty, Value = true };
+            focused.Setters.Add(new Setter(Control.BorderBrushProperty, Ink)); style.Triggers.Add(focused);
+            return style;
         }
 
         void ShowHome()
@@ -1038,87 +1187,89 @@ namespace WestiePet
             ShowPet();
             quickActions.IsOpen = false;
             if (home != null) { home.Activate(); return; }
-            home = new Window { Title = "小白的小窝", Icon = HomeWindowIcon, Width = 414,
+            home = new Window { Title = PetName + "的小窝", Icon = HomeWindowIcon, Width = 414,
                 Height = Math.Min(714, Math.Max(480, SystemParameters.WorkArea.Height - 50)), ResizeMode = ResizeMode.NoResize,
                 WindowStartupLocation = WindowStartupLocation.CenterScreen, Background = Brush("#F8F8F1"),
-                FontFamily = FontFamily, Foreground = Ink, Topmost = settings.Topmost };
+                FontFamily = FontFamily, Foreground = Ink, Topmost = false };
             home.SourceInitialized += delegate {
                 homeSource = System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(home).Handle);
                 if (homeSource != null) homeSource.AddHook(HomeWindowMessage);
             };
-            StackPanel page = new StackPanel { Margin = new Thickness(28, 21, 28, 20) };
+            StackPanel page = new StackPanel { Margin = new Thickness(26, 19, 26, 18) };
             home.Content = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-            page.Children.Add(new TextBlock { Text = "A LITTLE COMPANION", FontSize = 10, Foreground = Sage, FontWeight = FontWeights.SemiBold });
-            page.Children.Add(new TextBlock { Text = "小白的小窝", FontSize = 27, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 5, 0, 3) });
-            homeBreedDescription = new TextBlock { Text = ModelDescription, FontSize = 12, Foreground = Muted };
+            page.Children.Add(new TextBlock { Text = "你的伙伴", FontSize = 12, Foreground = Sage, FontWeight = FontWeights.SemiBold });
+            homeTitle = new TextBlock { Text = PetName + "的小窝", FontSize = 26, FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 2) };
+            page.Children.Add(homeTitle);
+            homeBreedDescription = new TextBlock { Text = ModelDescription, FontSize = 13, Foreground = Muted };
             page.Children.Add(homeBreedDescription);
-            Grid stage = new Grid { Height = 212, Margin = new Thickness(0, 8, 0, 0) };
-            Ellipse floor = new Ellipse { Width = 130, Height = 19, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 12),
+            Grid stage = new Grid { Height = 174, Margin = new Thickness(0, 6, 0, 0) };
+            Ellipse floor = new Ellipse { Width = 130, Height = 19, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 10),
                 Fill = new RadialGradientBrush(Color.FromArgb(48, 66, 88, 69), Colors.Transparent) };
             stage.Children.Add(floor);
             Viewport3D preview = CreateViewport(model);
             homePreview = preview;
-            preview.Width = 286; preview.Height = 212;
-            ((OrthographicCamera)preview.Camera).Width = 3.20;
+            preview.Width = 270; preview.Height = 174;
+            ((OrthographicCamera)preview.Camera).Width = model.IsPreRendered ? 3.20 : 3.50;
             stage.Children.Add(preview); page.Children.Add(stage);
-            homeStatus = new TextBlock { Text = StatusText(), FontSize = 12, Foreground = Muted, TextAlignment = TextAlignment.Center, LineHeight = 21, Margin = new Thickness(0, 0, 0, 12) };
-            page.Children.Add(homeStatus);
+            Border statusCard = new Border { Background = Brush("#EFF3EB"), BorderBrush = Brush("#DCE5D8"), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, 0, 0, 12) };
+            homeStatus = new TextBlock { Text = StatusText(), FontSize = 13, Foreground = Ink, TextAlignment = TextAlignment.Center,
+                LineHeight = 22, TextWrapping = TextWrapping.Wrap };
+            statusCard.Child = homeStatus; page.Children.Add(statusCard);
             StackPanel nameRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-            nameRow.Children.Add(new TextBlock { Text = "小狗名字", FontSize = 12, Width = 76, VerticalAlignment = VerticalAlignment.Center });
-            TextBox name = new TextBox { Text = PetSettings.ReadName(settings.Name), MaxLength = 12, FontSize = 12, Padding = new Thickness(7, 4, 7, 4), VerticalContentAlignment = VerticalAlignment.Center };
-            Action saveName = delegate { settings.Name = PetSettings.ReadName(name.Text); name.Text = settings.Name; SaveSettings(); if (homeStatus != null) homeStatus.Text = StatusText(); };
-            name.LostKeyboardFocus += delegate { saveName(); };
-            name.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { Keyboard.ClearFocus(); e.Handled = true; } };
-            nameRow.Children.Add(name); page.Children.Add(nameRow);
-            StackPanel breedRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 9) };
-            breedRow.Children.Add(new TextBlock { Text = "宠物模型", FontSize = 12, Width = 76, VerticalAlignment = VerticalAlignment.Center });
-            breedChoice = new ComboBox { Width = 230, FontSize = 12, Padding = new Thickness(6, 4, 6, 4),
-                ItemsSource = new[] { "西高地", "柯基" }, SelectedIndex = settings.Breed == "corgi" ? 1 : 0 };
-            breedChoice.SelectionChanged += delegate { SwitchBreed(breedChoice.SelectedIndex == 1 ? "corgi" : "westie"); };
-            breedRow.Children.Add(breedChoice); page.Children.Add(breedRow);
-            homeModelHint = new TextBlock { Text = ArtworkHint, FontSize = 10, Foreground = Muted,
-                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 9),
-                Visibility = model.IsPreRendered ? Visibility.Visible : Visibility.Collapsed };
-            page.Children.Add(homeModelHint);
+            nameRow.Children.Add(new TextBlock { Text = "伙伴名字", FontSize = 13, Width = 92, VerticalAlignment = VerticalAlignment.Center });
+            homePetName = new TextBox { Text = PetName, MaxLength = 12, Width = 230, FontSize = 14, Foreground = Ink,
+                Background = Brushes.White, BorderBrush = Brush("#D8DED5"), Padding = new Thickness(8, 5, 8, 5),
+                VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "每只伙伴的名字分别保存" };
+            homePetName.LostKeyboardFocus += delegate { CommitHomeName(); SaveSettings(); RefreshNameSurfaces(); };
+            homePetName.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { Keyboard.ClearFocus(); e.Handled = true; } };
+            nameRow.Children.Add(homePetName); page.Children.Add(nameRow);
+            page.Children.Add(new TextBlock { Text = "换个伙伴", FontSize = 13, Margin = new Thickness(0, 1, 0, 5) });
+            breedChoice = CreateCompanionChoice();
+            page.Children.Add(breedChoice);
+            RefreshCompanionCards();
             UniformGridButtons(page);
-            Border rule = new Border { Height = 1, Background = Brush("#E2E7DC"), Margin = new Thickness(0, 18, 0, 14) }; page.Children.Add(rule);
+            Border rule = new Border { Height = 1, Background = Brush("#DDE3D9"), Margin = new Thickness(0, 16, 0, 13) }; page.Children.Add(rule);
             StackPanel sizeRow = new StackPanel { Orientation = Orientation.Horizontal };
-            sizeRow.Children.Add(new TextBlock { Text = "小狗大小", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Width = 76 });
+            sizeRow.Children.Add(new TextBlock { Text = "桌面大小", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Width = 92 });
             SizeSlider size = new SizeSlider { Minimum = PetSettings.MinimumSize, Maximum = PetSettings.MaximumSize, Value = settings.Size,
                 SmallChange = .01, LargeChange = .1, IsSnapToTickEnabled = false,
                 Width = 230, VerticalAlignment = VerticalAlignment.Center };
             size.ValueChanged += delegate { if (home != null && home.IsLoaded) ChangeSize(size.Value, !size.IsMouseCaptured); };
             size.LostMouseCapture += delegate { SaveSettings(); };
             sizeRow.Children.Add(size); page.Children.Add(sizeRow);
-            CheckBox roam = new CheckBox { Content = "让小白自由散步（西高地）", IsChecked = settings.Roam && !model.IsPreRendered,
-                IsEnabled = !model.IsPreRendered, FontSize = 12, Margin = new Thickness(0, 14, 0, 0), Foreground = Ink };
+            CheckBox roam = new CheckBox { Content = "自由散步（西高地）", IsChecked = settings.Roam && !model.IsPreRendered,
+                IsEnabled = !model.IsPreRendered, Visibility = model.IsPreRendered ? Visibility.Collapsed : Visibility.Visible,
+                FontSize = 13, Margin = new Thickness(0, 14, 0, 0), Foreground = Ink };
             roamOption = roam;
             roam.Click += delegate { settings.Roam = roam.IsChecked == true; if (!settings.Roam && mode == "walk") SetState("idle", 0); SaveSettings(); }; page.Children.Add(roam);
-            CheckBox avoidFullscreen = new CheckBox { Content = "全屏应用时暂时隐藏小白", IsChecked = settings.AutoHideFullscreen, FontSize = 12, Margin = new Thickness(0, 12, 0, 0), Foreground = Ink };
+            CheckBox avoidFullscreen = new CheckBox { Content = "全屏应用时隐藏桌面宠物", IsChecked = settings.AutoHideFullscreen, FontSize = 13, Margin = new Thickness(0, 12, 0, 0), Foreground = Ink };
             avoidFullscreen.Click += delegate { settings.AutoHideFullscreen = avoidFullscreen.IsChecked == true; SaveSettings(); if (!settings.AutoHideFullscreen && fullscreenHidden) { fullscreenHidden = false; ApplyPetVisibility(); } };
             page.Children.Add(avoidFullscreen);
-            startup = new CheckBox { Content = "开机自启动", FontSize = 12, Margin = new Thickness(0, 12, 0, 0), Foreground = Ink,
-                ToolTip = "默认关闭。开启后，登录 Windows 时自动让小白来到桌面。" };
+            startup = new CheckBox { Content = "开机自启动", FontSize = 13, Margin = new Thickness(0, 12, 0, 0), Foreground = Ink,
+                ToolTip = "默认关闭。开启后，登录 Windows 时桌面宠物会自动出现。" };
             startup.Click += delegate
             {
                 try { StartupRegistration.SetEnabled(startup.IsChecked == true); }
                 catch (Exception error)
                 {
                     if (!IsStartupAccessError(error)) throw;
-                    MessageBox.Show(home, "无法更改开机自启动设置，请重试。\n" + error.Message, "小白的小窝", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(home, "无法更改开机自启动设置，请重试。\n" + error.Message, "桌面宠物设置", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
                 RefreshStartupSetting();
             };
             page.Children.Add(startup);
-            page.Children.Add(new TextBlock { Text = "拖动小狗移动位置 · 右键打开菜单 · 滚轮调整大小\n关闭小窝后，小白依然会在桌面陪你。", FontSize = 10, Foreground = Muted, Margin = new Thickness(0, 15, 0, 0), LineHeight = 18 });
+            page.Children.Add(new TextBlock { Text = "拖动桌面宠物移动位置 · 右键打开菜单 · 滚轮调整大小\n关闭小窝后，桌面宠物仍会继续陪伴你。", FontSize = 12, Foreground = Muted, Margin = new Thickness(0, 14, 0, 0), LineHeight = 19, TextWrapping = TextWrapping.Wrap });
             home.Activated += delegate { RefreshStartupSetting(); };
-            home.Closing += delegate { saveName(); };
+            home.Closing += delegate { CommitHomeName(); SaveSettings(); RefreshNameSurfaces(); };
             home.Closed += delegate {
                 if (homeSource != null) { homeSource.RemoveHook(HomeWindowMessage); homeSource = null; }
                 SetHomeMoving(false);
-                home = null; homeStatus = null; homePreview = null; breedChoice = null;
-                homeBreedDescription = null; homeModelHint = null; roamOption = null; startup = null;
+                home = null; homeStatus = null; homeTitle = null; homePetName = null; homeSleepButton = null; homePreview = null; breedChoice = null;
+                homeBreedDescription = null; homePetActionButton = null; roamOption = null; startup = null;
+                Array.Clear(companionNames, 0, companionNames.Length); Array.Clear(companionDetails, 0, companionDetails.Length);
                 if (!closing) nextAction = clock.Elapsed.TotalSeconds + 20; };
             if (verify) {
                 home.WindowStartupLocation = WindowStartupLocation.Manual; home.ShowActivated = false; home.ShowInTaskbar = false;
@@ -1179,7 +1330,7 @@ namespace WestiePet
             {
                 startup.IsChecked = StartupRegistration.IsEnabled;
                 startup.IsEnabled = true;
-                startup.ToolTip = "默认关闭。开启后，登录 Windows 时自动让小白来到桌面。";
+                startup.ToolTip = "默认关闭。开启后，登录 Windows 时桌面宠物会自动出现。";
             }
             catch (Exception error)
             {
@@ -1191,10 +1342,12 @@ namespace WestiePet
         void UniformGridButtons(StackPanel page)
         {
             System.Windows.Controls.Primitives.UniformGrid row = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4 };
-            row.Children.Add(SmallButton("♥ 摸摸", "摸摸小白", delegate { Act("pet"); }));
+            homePetActionButton = SmallButton("♥ 摸摸", "摸摸" + PetName, delegate { Act("pet"); });
+            row.Children.Add(homePetActionButton);
             row.Children.Add(SmallButton("✦ 喂食", "一块小饼干", delegate { Act("feed"); }));
             row.Children.Add(SmallButton("● 玩球", "一起玩球", delegate { Act("play"); }));
-            row.Children.Add(SmallButton("☾ 睡觉", "睡觉 / 叫醒", delegate { Act(mode == "sleep" ? "wake" : "sleep"); }));
+            homeSleepButton = SmallButton(mode == "sleep" ? "叫醒" : "睡觉", "睡觉 / 叫醒 (S)", delegate { Act(mode == "sleep" ? "wake" : "sleep"); });
+            row.Children.Add(homeSleepButton);
             page.Children.Add(row);
         }
 
@@ -1221,7 +1374,7 @@ namespace WestiePet
                     for (int frame = 0; frame < 45; frame++)
                         model.Animate(1.1 + frame * .042, state, frame * .042);
                     stateStart = 0; UpdateEffects(44 * .042);
-                    Say(state == "idle" ? "你好呀，我是小白。" : "小白 · " + state, 10);
+                    Say(state == "idle" ? "你好呀，我是" + PetName + "。" : PetName + " · " + state, 10);
                     design.UpdateLayout();
                     RenderTargetBitmap bitmap = new RenderTargetBitmap(640, 700, 192, 192, PixelFormats.Pbgra32);
                     bitmap.Render(design);

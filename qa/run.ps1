@@ -1,5 +1,5 @@
-param([switch]$RenderDetails, [switch]$VisualStudy, [switch]$SkipRegistryChecks, [switch]$GeneratedOnly, [switch]$InspectGenerated, [switch]$CorgiOnly, [switch]$FrameOnly, [switch]$CompileInteraction,
-    [switch]$WindowPerformance, [string]$PerformanceAssembly, [string]$PerformanceOutput, [switch]$CadenceOnly)
+﻿param([switch]$RenderDetails, [switch]$VisualStudy, [switch]$SkipRegistryChecks, [switch]$GeneratedOnly, [switch]$InspectGenerated, [switch]$CorgiOnly, [switch]$FrameOnly, [switch]$CompileInteraction,
+    [switch]$WindowPerformance, [string]$PerformanceAssembly, [string]$PerformanceOutput, [switch]$CadenceOnly, [switch]$CompanionOnly)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $compilerPath = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
@@ -9,6 +9,8 @@ $commonArgs = @('/nologo', '/optimize+', '/codepage:65001', "/resource:$projectR
 $commonArgs += "/resource:$projectRoot\assets\corgi-animation.frames,WestiePet.CorgiAnimation"
 $commonArgs += "/resource:$projectRoot\assets\westie-generated.mesh,WestiePet.GeneratedMesh"
 $commonArgs += "/resource:$projectRoot\assets\westie-generated.png,WestiePet.GeneratedTexture"
+$commonArgs += "/resource:$projectRoot\assets\companion-westie.png,WestiePet.CompanionWestie"
+$commonArgs += "/resource:$projectRoot\assets\companion-corgi.png,WestiePet.CompanionCorgi"
 foreach ($name in @('System.dll','System.Core.dll','System.Xml.dll','System.Xml.Linq.dll','System.Drawing.dll','System.Windows.Forms.dll')) {
     $commonArgs += "/reference:$frameworkPath\$name"
 }
@@ -51,15 +53,16 @@ if ($FrameOnly) {
     if ($LASTEXITCODE -ne 0) { throw 'Generated frame checks failed.' }
     return
 }
-if ($CorgiOnly) {
-    foreach ($entry in @('CorgiAnimationChecks','BreedChecks','ArtworkUiChecks')) {
+if ($CorgiOnly -or $CompanionOnly) {
+    $checks = if ($CompanionOnly) { @('SettingsChecks','ArtworkUiChecks') } else { @('CorgiAnimationChecks','BreedChecks','ArtworkUiChecks') }
+    foreach ($entry in $checks) {
         $checkPath = Join-Path $PSScriptRoot "$entry.exe"
         & $compilerPath ($commonArgs + @('/target:exe',"/main:$entry","/out:$checkPath") + $sources + @("$PSScriptRoot\$entry.cs"))
         if ($LASTEXITCODE -ne 0) { throw "$entry did not compile." }
         & $checkPath
         if ($LASTEXITCODE -ne 0) { throw "$entry failed." }
     }
-    Write-Output 'All Corgi animation, breed and production UI checks passed.'
+    Write-Output ('All requested checks passed: ' + ($checks -join ', '))
     return
 }
 if ($GeneratedOnly) {

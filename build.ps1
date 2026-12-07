@@ -14,6 +14,8 @@ $arguments += @("/win32icon:$homeIcon", "/resource:$homeIcon,WestiePet.HomeIcon"
 $arguments += "/resource:$PSScriptRoot\assets\corgi-animation.frames,WestiePet.CorgiAnimation"
 $arguments += "/resource:$PSScriptRoot\assets\westie-generated.mesh,WestiePet.GeneratedMesh"
 $arguments += "/resource:$PSScriptRoot\assets\westie-generated.png,WestiePet.GeneratedTexture"
+$arguments += "/resource:$PSScriptRoot\assets\companion-westie.png,WestiePet.CompanionWestie"
+$arguments += "/resource:$PSScriptRoot\assets\companion-corgi.png,WestiePet.CompanionCorgi"
 foreach ($reference in $references) { $arguments += "/reference:$framework\$reference" }
 foreach ($reference in @('PresentationCore.dll', 'PresentationFramework.dll', 'WindowsBase.dll', 'System.Xaml.dll')) {
     $path = Join-Path $framework "WPF\$reference"

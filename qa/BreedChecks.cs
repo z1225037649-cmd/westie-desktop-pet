@@ -267,10 +267,12 @@ static class BreedChecks
             Require(PetSettings.Load().Breed == "westie", "Unknown stored model must fall back safely.");
             PetSettings stored = new PetSettings { Breed = "corgi", Name = "柯基朋友", Affection = 7,
                 Treats = 9, Size = .57, Left = 123, Top = 234, Roam = false };
+            stored.Westie.Name = "西西"; stored.Westie.Affection = 3; stored.Westie.Treats = 4;
             stored.Save();
             PetSettings loaded = PetSettings.Load();
             Require(loaded.Breed == "corgi" && loaded.Name == stored.Name && loaded.Affection == 7 && loaded.Treats == 9
-                && loaded.Left == 123 && loaded.Top == 234 && loaded.Size == .57, "Saved Corgi selection must roundtrip with existing settings.");
+                && loaded.Westie.Name == "西西" && loaded.Westie.Affection == 3 && loaded.Westie.Treats == 4
+                && loaded.Left == 123 && loaded.Top == 234 && loaded.Size == .57, "Both pet profiles and shared settings must roundtrip.");
             Require(new WestieModel("invalid").Breed == "westie", "Direct invalid model construction must fall back safely.");
             Application app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             PetWindow pet = new PetWindow(loaded, true, true, false);
@@ -298,10 +300,12 @@ static class BreedChecks
                     Require(ReferenceEquals(((ModelVisual3D)viewport.Children[0]).Content, current.Scene)
                         && ReferenceEquals(((ModelVisual3D)preview.Children[0]).Content, current.Scene), "Desktop and home preview must use the selected scene.");
                     Require(Field<string>(pet, "mode") == "sleep", "Model switching must preserve the current state.");
-                    Require(loaded.Name == "柯基朋友" && Field<int>(pet, "affection") == 7 && Field<int>(pet, "treats") == 9
-                        && loaded.Affection == 7 && loaded.Treats == 9 && loaded.Size == .57
-                        && pet.Left == left && pet.Top == top && pet.Width == width && pet.Height == height,
-                        "Switching must preserve name, counters, size and window position.");
+                    bool corgi = expected == "corgi";
+                    Require(loaded.Name == (corgi ? "柯基朋友" : "西西")
+                        && Field<int>(pet, "affection") == (corgi ? 7 : 3) && Field<int>(pet, "treats") == (corgi ? 9 : 4)
+                        && loaded.Affection == (corgi ? 7 : 3) && loaded.Treats == (corgi ? 9 : 4)
+                        && loaded.Size == .57 && pet.Left == left && pet.Top == top && pet.Width == width && pet.Height == height,
+                        "Switching must restore that dog's name/counters while preserving shared window settings.");
                 }
                 CheckBreedMenu(pet, loaded, preview);
                 CheckCorgiRoam(pet, loaded);
@@ -406,7 +410,7 @@ static class BreedChecks
     {
         // Exercise the production handlers rather than duplicating them on a
         // synthetic selector. This selector checks SwitchBreed's control sync.
-        ComboBox choice = new ComboBox { ItemsSource = new[] { "西高地", "柯基" },
+        ListBox choice = new ListBox { ItemsSource = new[] { "西高地", "柯基" },
             SelectedIndex = settings.Breed == "corgi" ? 1 : 0 };
         Set(pet, "breedChoice", choice);
         try
@@ -422,13 +426,13 @@ static class BreedChecks
                 foreach (object entry in menu.Items)
                 {
                     MenuItem candidate = entry as MenuItem;
-                    if (candidate != null && string.Equals(candidate.Header as string, "宠物模型", StringComparison.Ordinal))
+                    if (candidate != null && string.Equals(candidate.Header as string, "换个伙伴", StringComparison.Ordinal))
                         models = candidate;
                 }
-                Require(models != null && models.Items.Count == 2, "The context menu needs the two-item 宠物模型 submenu.");
+                Require(models != null && models.Items.Count == 2, "The context menu needs the two-item 换个伙伴 submenu.");
                 MenuItem westie = models.Items[0] as MenuItem, corgi = models.Items[1] as MenuItem;
-                Require(westie != null && corgi != null && (westie.Header as string) == "西高地"
-                    && (corgi.Header as string) == "柯基", "Breed submenu labels or order are wrong.");
+                Require(westie != null && corgi != null && (westie.Header as string) == "西西 · 西高地"
+                    && (corgi.Header as string) == "柯基朋友 · 柯基", "Partner submenu labels or order are wrong.");
                 Require(westie.IsCheckable && corgi.IsCheckable
                     && westie.IsChecked == (settings.Breed == "westie")
                     && corgi.IsChecked == (settings.Breed == "corgi"), "Breed menu must indicate the current model.");
@@ -440,9 +444,12 @@ static class BreedChecks
                 Require(choice.SelectedIndex == (desired == "corgi" ? 1 : 0), "Menu switching did not synchronize the model selector.");
                 Require(ReferenceEquals(((ModelVisual3D)preview.Children[0]).Content, current.Scene),
                     "Menu switching did not synchronize the home model preview.");
-                Require(Field<string>(pet, "mode") == "sleep" && settings.Name == "柯基朋友"
-                    && Field<int>(pet, "affection") == 7 && Field<int>(pet, "treats") == 9,
-                    "Menu switching changed the ongoing state or personal values.");
+                bool isCorgi = desired == "corgi";
+                Require(Field<string>(pet, "mode") == "sleep"
+                    && settings.Name == (isCorgi ? "柯基朋友" : "西西")
+                    && Field<int>(pet, "affection") == (isCorgi ? 7 : 3)
+                    && Field<int>(pet, "treats") == (isCorgi ? 9 : 4),
+                    "Menu switching must restore the selected dog's state and independent counters.");
             }
         }
         finally { Set(pet, "breedChoice", null); }

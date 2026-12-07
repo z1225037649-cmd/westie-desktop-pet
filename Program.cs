@@ -67,16 +67,46 @@ namespace WestiePet
         }
     }
 
+    public sealed class PetProfileSettings
+    {
+        public string Name;
+        public int Affection, Treats;
+        internal PetProfileSettings(string name) { Name = name; }
+    }
+
     public sealed class PetSettings
     {
         public const double MinimumSize = .4, MaximumSize = 1.6, DefaultSize = .6;
         public double Left = double.NaN, Top = double.NaN, Size = DefaultSize;
         public bool Roam = true, Topmost = true;
         public bool AutoHideFullscreen = true;
-        public string Name = "小白";
         public string Breed = "westie";
-        public int Affection, Treats;
+        public readonly PetProfileSettings Westie = new PetProfileSettings("小白");
+        public readonly PetProfileSettings Corgi = new PetProfileSettings("橘子");
         static string FileName { get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "小白.settings.xml"); } }
+
+        // Flat accessors keep the active-pet API compact while the profile objects
+        // remain the single persisted source of truth for each dog's identity.
+        public string Name
+        {
+            get { return ReadName(ProfileForBreed(Breed).Name, DefaultName(Breed)); }
+            set { ProfileForBreed(Breed).Name = ReadName(value, DefaultName(Breed)); }
+        }
+        public int Affection
+        {
+            get { return Math.Max(0, ProfileForBreed(Breed).Affection); }
+            set { ProfileForBreed(Breed).Affection = Math.Max(0, value); }
+        }
+        public int Treats
+        {
+            get { return Math.Max(0, ProfileForBreed(Breed).Treats); }
+            set { ProfileForBreed(Breed).Treats = Math.Max(0, value); }
+        }
+        internal PetProfileSettings ProfileForBreed(string breed)
+        { return ReadBreed(breed) == "corgi" ? Corgi : Westie; }
+        internal static string DefaultName(string breed)
+        { return ReadBreed(breed) == "corgi" ? "橘子" : "小白"; }
+
         public static PetSettings Load()
         {
             PetSettings s = new PetSettings();
@@ -89,13 +119,36 @@ namespace WestiePet
                 s.Roam = (string)root.Element("roam") != "false";
                 s.Topmost = (string)root.Element("topmost") != "false";
                 s.AutoHideFullscreen = (string)root.Element("autoHideFullscreen") != "false";
-                s.Name = ReadName((string)root.Element("name"));
                 s.Breed = ReadBreed((string)root.Element("breed"));
-                s.Affection = ReadCount((string)root.Element("affection"));
-                s.Treats = ReadCount((string)root.Element("treats"));
+                XElement pets = root.Element("pets");
+                if (pets == null)
+                {
+                    // Version 1 stored one identity alongside the selected breed.
+                    // Attribute those values to that dog; never duplicate counts.
+                    PetProfileSettings legacy = s.ProfileForBreed(s.Breed);
+                    legacy.Name = ReadName((string)root.Element("name"), DefaultName(s.Breed));
+                    legacy.Affection = ReadCount((string)root.Element("affection"));
+                    legacy.Treats = ReadCount((string)root.Element("treats"));
+                }
+                else
+                {
+                    LoadProfile(pets, "westie", s.Westie);
+                    LoadProfile(pets, "corgi", s.Corgi);
+                }
             }
             catch (Exception) { /* A damaged preferences file must never prevent startup. */ }
             return s;
+        }
+        static void LoadProfile(XElement pets, string breed, PetProfileSettings profile)
+        {
+            XElement stored = null;
+            foreach (XElement candidate in pets.Elements("pet"))
+                if (string.Equals((string)candidate.Attribute("breed"), breed, StringComparison.OrdinalIgnoreCase))
+                { stored = candidate; break; }
+            if (stored == null) return;
+            profile.Name = ReadName((string)stored.Element("name"), DefaultName(breed));
+            profile.Affection = ReadCount((string)stored.Element("affection"));
+            profile.Treats = ReadCount((string)stored.Element("treats"));
         }
         static double Number(XElement root, string name, double fallback)
         {
@@ -115,28 +168,35 @@ namespace WestiePet
             return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out count) ? Math.Max(0, count) : 0;
         }
         internal static string ReadName(string value)
+        { return ReadName(value, "小白"); }
+        internal static string ReadName(string value, string fallback)
         {
             string name = (value ?? "").Trim();
-            if (name.Length == 0) return "小白";
+            if (name.Length == 0) return fallback;
             return name.Length > 12 ? name.Substring(0, 12) : name;
         }
         internal static string ReadBreed(string value)
         { return string.Equals((value ?? "").Trim(), "corgi", StringComparison.OrdinalIgnoreCase) ? "corgi" : "westie"; }
+        static XElement SaveProfile(string breed, PetProfileSettings profile)
+        {
+            return new XElement("pet", new XAttribute("breed", breed),
+                new XElement("name", ReadName(profile.Name, DefaultName(breed))),
+                new XElement("affection", Math.Max(0, profile.Affection).ToString(CultureInfo.InvariantCulture)),
+                new XElement("treats", Math.Max(0, profile.Treats).ToString(CultureInfo.InvariantCulture)));
+        }
         public void Save()
         {
             try
             {
-                XElement root = new XElement("westie", new XAttribute("version", 1),
+                XElement root = new XElement("westie", new XAttribute("version", 2),
                     new XElement("left", Left.ToString(CultureInfo.InvariantCulture)),
                     new XElement("top", Top.ToString(CultureInfo.InvariantCulture)),
                     new XElement("size", Size.ToString(CultureInfo.InvariantCulture)),
                     new XElement("roam", Roam ? "true" : "false"),
                     new XElement("topmost", Topmost ? "true" : "false"),
                     new XElement("autoHideFullscreen", AutoHideFullscreen ? "true" : "false"),
-                    new XElement("name", ReadName(Name)),
                     new XElement("breed", ReadBreed(Breed)),
-                    new XElement("affection", Math.Max(0, Affection).ToString(CultureInfo.InvariantCulture)),
-                    new XElement("treats", Math.Max(0, Treats).ToString(CultureInfo.InvariantCulture)));
+                    new XElement("pets", SaveProfile("westie", Westie), SaveProfile("corgi", Corgi)));
                 string temp = FileName + ".tmp";
                 root.Save(temp);
                 if (File.Exists(FileName)) File.Replace(temp, FileName, null); else File.Move(temp, FileName);
