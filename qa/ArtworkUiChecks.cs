@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
@@ -49,6 +50,7 @@ static class ArtworkUiChecks
             CheckCards(pet);
             CheckMenu(pet, true);
             RenderHome(pet, output, "home-westie.png");
+            CheckWindowPreferences(pet, settings);
             choice.SelectedIndex = 1;
             CheckIdentity(pet, "橘子", 7, 9);
             WestieModel corgi = Field<WestieModel>(pet, "model");
@@ -109,6 +111,73 @@ static class ArtworkUiChecks
         {
             if (pet != null) pet.Close(); app.Shutdown(); Restore(path, old); Restore(temp, oldTemp);
         }
+    }
+
+    static void CheckWindowPreferences(PetWindow pet, PetSettings settings)
+    {
+        CheckBox roam = Field<CheckBox>(pet, "roamOption");
+        Invoke(pet, "Act", "walk");
+        ClickMenu(pet, "自由散步");
+        Require(!settings.Roam && roam.IsChecked == false && Field<string>(pet, "mode") == "idle",
+            "The context-menu roaming toggle must stop walking and synchronize the open home checkbox.");
+        roam.IsChecked = true; roam.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+        Require(settings.Roam, "One click in home must re-enable roaming after a menu toggle.");
+        Invoke(pet, "Act", "walk");
+        PressKey(pet, Key.R);
+        Require(!settings.Roam && roam.IsChecked == false && Field<string>(pet, "mode") == "idle",
+            "R must stop the current walk immediately and synchronize home.");
+        PressKey(pet, Key.R);
+        Require(settings.Roam && roam.IsChecked == true, "R must re-enable roaming in settings and home.");
+        ListBox choice = Field<ListBox>(pet, "breedChoice");
+        choice.SelectedIndex = 1; PressKey(pet, Key.R);
+        Require(settings.Roam && roam.Visibility == Visibility.Collapsed,
+            "Corgi's unsupported shortcut must preserve Westie's roaming preference.");
+        choice.SelectedIndex = 0;
+        Require(roam.IsChecked == true, "Switching back must restore the roaming checkbox.");
+
+        Slider size = FindVisual<Slider>(Field<Window>(pet, "home"));
+        Require(size != null, "The real home size slider must exist.");
+        Invoke(pet, "ChangeSize", .6, false);
+        ClickMenu(pet, "变大"); ClickMenu(pet, "变大");
+        Require(Math.Abs(settings.Size - .8) < .00001 && Math.Abs(size.Value - .8) < .00001,
+            "Menu size changes must synchronize the open home slider.");
+        SilhouetteHitArea pointer = Field<SilhouetteHitArea>(pet, "pointerHitArea");
+        pointer.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120) { RoutedEvent = Mouse.MouseWheelEvent });
+        Require(Math.Abs(settings.Size - .7) < .00001 && Math.Abs(size.Value - .7) < .00001,
+            "Wheel size changes must synchronize the open home slider.");
+        Slider.IncreaseSmall.Execute(null, size);
+        Require(Math.Abs(settings.Size - .71) < .00001 && Math.Abs(pet.Width - 320 * .71) < .00001,
+            "A slider step after a desktop resize must continue from the current size.");
+        size.Value = .733;
+        Require(Math.Abs(settings.Size - .73) < .00001 && Math.Abs(size.Value - .73) < .00001,
+            "Slider rounding must settle on the saved size without event recursion.");
+        Invoke(pet, "ChangeSize", 1.0, false);
+        Console.WriteLine("PASS: menu, keyboard, wheel and home controls synchronize roaming and size; unsupported Corgi roaming preserves preferences.");
+    }
+
+    static T FindVisual<T>(DependencyObject parent) where T : DependencyObject
+    {
+        T match = parent as T; if (match != null) return match;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        { match = FindVisual<T>(VisualTreeHelper.GetChild(parent, i)); if (match != null) return match; }
+        return null;
+    }
+
+    static void PressKey(PetWindow pet, Key key)
+    {
+        pet.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(pet), Environment.TickCount, key)
+            { RoutedEvent = Keyboard.KeyDownEvent });
+    }
+
+    static void ClickMenu(PetWindow pet, string title)
+    {
+        foreach (object entry in OpenMenu(pet).Items)
+        {
+            MenuItem item = entry as MenuItem;
+            if (item != null && item.Header as string == title)
+            { item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item)); return; }
+        }
+        throw new Exception("Menu item is missing: " + title);
     }
 
     static void CheckIdentity(PetWindow pet, string name, int affection, int treats)

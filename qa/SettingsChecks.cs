@@ -31,6 +31,7 @@ static class SettingsChecks
             LegacyVersionOneSettingsMigrateToActiveBreed(path);
             LegacyProfilesSurviveSwitchSaveReload(path);
             ProfilesRoundTripIndependently(path);
+            UnicodeNamesRemainSerializable(path);
             Console.WriteLine("PASS: legacy and profile settings, independent pet identities, safe values and global preferences.");
             return 0;
         }
@@ -155,6 +156,31 @@ static class SettingsChecks
         Require(repaired.Corgi.Name == "橘子" && repaired.Corgi.Affection == 0 && repaired.Corgi.Treats == 0
             && repaired.Westie.Name == "小白" && repaired.Westie.Affection == 0,
             "Missing or invalid profile values must use breed-specific safe defaults.");
+    }
+
+    static void UnicodeNamesRemainSerializable(string path)
+    {
+        string prefix = new string('\u7532', 11), emoji = "\ud83d\udc36";
+        Require(PetSettings.ReadName(prefix + emoji) == prefix,
+            "A length-limited name must not retain half of a surrogate pair.");
+        string fits = new string('\u7532', 10) + emoji;
+        Require(PetSettings.ReadName(fits) == fits, "A complete emoji fitting the length limit must be preserved.");
+        foreach (bool legacy in new[] { true, false })
+        {
+            XElement profile = new XElement("pet", new XAttribute("breed", "corgi"),
+                new XElement("name", prefix + emoji), new XElement("affection", "17"), new XElement("treats", "8"));
+            new XElement("westie", new XAttribute("version", legacy ? 1 : 2), new XElement("breed", "corgi"),
+                legacy ? (object)profile.Elements() : new XElement("pets", profile)).Save(path);
+            PetSettings loaded = PetSettings.Load();
+            Require(loaded.Corgi.Name == prefix && loaded.Corgi.Affection == 17 && loaded.Corgi.Treats == 8,
+                "Loading a valid long Unicode name must preserve the profile and valid XML characters.");
+            loaded.Save();
+            PetSettings reloaded = PetSettings.Load();
+            Require(reloaded.Corgi.Name == prefix && reloaded.Corgi.Affection == 17 && reloaded.Corgi.Treats == 8,
+                "A shortened Unicode name must remain serializable and survive save/reload.");
+            loaded.Corgi.Name = fits; loaded.Save();
+            Require(PetSettings.Load().Corgi.Name == fits, "Complete surrogate pairs must survive save/reload.");
+        }
     }
 
     static void Restore(string path, byte[] data)

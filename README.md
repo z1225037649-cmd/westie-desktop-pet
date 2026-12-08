@@ -83,7 +83,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\qa\VerifyPortable.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\qa\run.ps1
 ```
 
-伙伴资料与小窝界面可单独运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\qa\run.ps1 -CompanionOnly`，检查旧设置迁移、两只伙伴的独立记录、头像卡片与右键菜单联动、改名后关闭和保存重载，并渲染两种伙伴的小窝画面到 `qa/hd-preview/`。
+伙伴资料与小窝界面可单独运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\qa\run.ps1 -CompanionOnly`，检查旧设置迁移、两只伙伴的独立记录、头像卡片与右键菜单联动、改名后关闭和保存重载、散步与大小设置同步，并渲染两种伙伴的小窝画面到 `qa/hd-preview/`。
+
+最终构建的程序可单独运行自检：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\qa\InvokeSelfTest.ps1 -Executable .\小白-西高地桌面宠物.exe
+```
+
+自检启动器默认等待最多 120 秒，检查退出码和本次生成的结果日志；可用 `-TimeoutSeconds` 调整超时。它直接启动指定程序，兼容环境变量名称只有大小写不同的情况，不修改调用环境或个人设置。
+
+如果当前环境拒绝创建测试用的临时注册表项，可明确传入 `-SkipRegistryChecks` 继续其他回归；这不代表自启动测试通过，检查结果需要单独记录该限制。
 
 GeneratedChecks 检查当前生产西高地的嵌入资源、真实眼部像素、四足步态、嘴与饼干、爪与球接触和输入轮廓；GeneratedFrameChecks 检查实际整帧动画与命中的耗时。CorgiAnimationChecks 独立解码全部 333 帧和命中遮罩，检查连续播放、睡醒衔接、动作重播、镜像及道具输入排除。原 MotionChecks / EyeChecks 保留为旧程序造型的研究回归。
 

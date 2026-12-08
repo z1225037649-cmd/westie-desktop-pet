@@ -89,6 +89,14 @@ $settingsPath = Join-Path $PSScriptRoot 'SettingsChecks.exe'
 if ($LASTEXITCODE -ne 0) { throw 'Settings checks did not compile.' }
 & $settingsPath
 if ($LASTEXITCODE -ne 0) { throw 'Settings checks failed.' }
+$exitCodePath = Join-Path $PSScriptRoot 'ExitCodeChecks.exe'
+$exitCodeReferences = $commonArgs | Where-Object { $_ -like '/reference:*' }
+& $compilerPath (@('/nologo','/optimize+','/codepage:65001','/target:exe','/main:ExitCodeChecks',"/out:$exitCodePath") + $exitCodeReferences + @("$projectRoot\Program.cs", "$PSScriptRoot\ExitCodeChecks.cs"))
+if ($LASTEXITCODE -ne 0) { throw 'Entry-point exit-code checks did not compile.' }
+foreach ($scenario in @('normal', 'error', 'failed-check')) {
+    & $exitCodePath $scenario
+    if ($LASTEXITCODE -ne 0) { throw "Entry-point exit-code check failed: $scenario" }
+}
 if ($SkipRegistryChecks) { Write-Output 'SKIP: isolated registry startup checks explicitly skipped in this restricted environment.' }
 else {
 $startupPath = Join-Path $PSScriptRoot 'StartupChecks.exe'
@@ -140,14 +148,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Artwork UI checks failed.' }
 $validationPath = Join-Path $PSScriptRoot 'WestiePet.Validation.exe'
 & $compilerPath ($commonArgs + @('/target:winexe','/main:WestiePet.Program',"/out:$validationPath", "/win32manifest:$projectRoot\app.manifest") + $sources)
 if ($LASTEXITCODE -ne 0) { throw 'Application validation did not compile.' }
-$validationLog = Join-Path $PSScriptRoot 'qa\results.txt'
-$validationStarted = Get-Date
-$validation = Start-Process -FilePath $validationPath -ArgumentList '--self-test' -WindowStyle Hidden -PassThru -Wait
-if (Test-Path -LiteralPath $validationLog) { Get-Content -LiteralPath $validationLog }
-if ($validation.ExitCode -ne 0) { throw "Application validation failed (exit $($validation.ExitCode))." }
-if (-not (Test-Path -LiteralPath $validationLog) -or (Get-Item -LiteralPath $validationLog).LastWriteTime -lt $validationStarted) {
-    throw 'Application validation did not produce a fresh result log.'
-}
+& (Join-Path $PSScriptRoot 'InvokeSelfTest.ps1') -Executable $validationPath
 if ($RenderDetails) {
     Write-Output 'Rendering archived procedural Westie details; generated model views are in qa/generated.'
     $renderPath = Join-Path $PSScriptRoot 'RenderDetails.exe'

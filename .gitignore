@@ -102,10 +102,12 @@ qa/*
 !qa/ArtworkUiChecks.cs
 !qa/HdRender.cs
 !qa/VerifyPortable.ps1
+!qa/InvokeSelfTest.ps1
 !qa/MotionChecks.cs
 !qa/InputChecks.cs
 !qa/StartupChecks.cs
 !qa/SettingsChecks.cs
+!qa/ExitCodeChecks.cs
 !qa/InteractionHarness.cs
 !qa/compose_previews.py
 !qa/run.ps1

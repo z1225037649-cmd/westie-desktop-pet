@@ -146,6 +146,8 @@ namespace WestiePet
         TextBlock homeTitle;
         TextBlock homeBreedDescription;
         TextBox homePetName;
+        SizeSlider homeSize;
+        bool updatingHomeSize;
         Button toolbarSleepButton, homeSleepButton, toolbarPetButton, toolbarHomeButton, homePetActionButton;
         ListBox breedChoice;
         readonly TextBlock[] companionNames = new TextBlock[2], companionDetails = new TextBlock[2];
@@ -571,7 +573,14 @@ namespace WestiePet
             settings.Size = Math.Round(PetSettings.ClampSize(size), 2);
             Width = 320 * settings.Size; Height = 350 * settings.Size;
             Left -= (Width - oldWidth) / 2; Top -= Height - oldHeight;
-            ClampPosition(); if (save) SaveSettings();
+            ClampPosition();
+            if (homeSize != null && homeSize.Value != settings.Size)
+            {
+                updatingHomeSize = true;
+                try { homeSize.Value = settings.Size; }
+                finally { updatingHomeSize = false; }
+            }
+            if (save) SaveSettings();
         }
         void SaveSettings()
         {
@@ -642,13 +651,25 @@ namespace WestiePet
             RefreshNameSurfaces();
             if (breedChoice != null) breedChoice.SelectedIndex = settings.Breed == "corgi" ? 1 : 0;
             if (homeBreedDescription != null) homeBreedDescription.Text = ModelDescription;
-            if (roamOption != null)
-            {
-                roamOption.Visibility = model.IsPreRendered ? Visibility.Collapsed : Visibility.Visible;
-                roamOption.IsEnabled = !model.IsPreRendered;
-                roamOption.IsChecked = settings.Roam && !model.IsPreRendered;
-            }
+            RefreshRoamingOption();
             UpdateActionLabels();
+        }
+
+        void RefreshRoamingOption()
+        {
+            if (roamOption == null) return;
+            roamOption.Visibility = model.IsPreRendered ? Visibility.Collapsed : Visibility.Visible;
+            roamOption.IsEnabled = !model.IsPreRendered;
+            roamOption.IsChecked = settings.Roam && !model.IsPreRendered;
+        }
+
+        void SetRoaming(bool enabled)
+        {
+            if (model.IsPreRendered) return;
+            settings.Roam = enabled;
+            if (!enabled && mode == "walk") SetState("idle", 0);
+            RefreshRoamingOption();
+            SaveSettings();
         }
 
         internal void SwitchBreed(string breed)
@@ -979,7 +1000,7 @@ namespace WestiePet
             else if (e.Key == Key.S) Act(mode == "sleep" ? "wake" : "sleep");
             else if (e.Key == Key.R) {
                 if (model.IsPreRendered) { Say("柯基还不能散步。", 4); }
-                else { settings.Roam = !settings.Roam; SaveSettings(); Say(settings.Roam ? "好耶，可以自由散步啦。" : "我会乖乖待在这里。", 3); } }
+                else { SetRoaming(!settings.Roam); Say(settings.Roam ? "好耶，可以自由散步啦。" : "我会乖乖待在这里。", 3); } }
             else return;
             e.Handled = true;
         }
@@ -1073,7 +1094,7 @@ namespace WestiePet
             menu.Items.Add(breedMenu);
             if (!model.IsPreRendered)
             {
-                MenuItem roam = AddMenu(menu, "自由散步", delegate { settings.Roam = !settings.Roam; if (!settings.Roam && mode == "walk") SetState("idle", 0); SaveSettings(); }, "R");
+                MenuItem roam = AddMenu(menu, "自由散步", delegate { SetRoaming(!settings.Roam); }, "R");
                 roam.IsCheckable = true; roam.IsChecked = settings.Roam;
             }
             MenuItem topmost = AddMenu(menu, "始终在最上面", delegate { Topmost = settings.Topmost = !settings.Topmost; SaveSettings(); });
@@ -1237,14 +1258,15 @@ namespace WestiePet
             SizeSlider size = new SizeSlider { Minimum = PetSettings.MinimumSize, Maximum = PetSettings.MaximumSize, Value = settings.Size,
                 SmallChange = .01, LargeChange = .1, IsSnapToTickEnabled = false,
                 Width = 230, VerticalAlignment = VerticalAlignment.Center };
-            size.ValueChanged += delegate { if (home != null && home.IsLoaded) ChangeSize(size.Value, !size.IsMouseCaptured); };
+            homeSize = size;
+            size.ValueChanged += delegate { if (!updatingHomeSize && home != null && home.IsLoaded) ChangeSize(size.Value, !size.IsMouseCaptured); };
             size.LostMouseCapture += delegate { SaveSettings(); };
             sizeRow.Children.Add(size); page.Children.Add(sizeRow);
             CheckBox roam = new CheckBox { Content = "自由散步（西高地）", IsChecked = settings.Roam && !model.IsPreRendered,
                 IsEnabled = !model.IsPreRendered, Visibility = model.IsPreRendered ? Visibility.Collapsed : Visibility.Visible,
                 FontSize = 13, Margin = new Thickness(0, 14, 0, 0), Foreground = Ink };
             roamOption = roam;
-            roam.Click += delegate { settings.Roam = roam.IsChecked == true; if (!settings.Roam && mode == "walk") SetState("idle", 0); SaveSettings(); }; page.Children.Add(roam);
+            roam.Click += delegate { SetRoaming(roam.IsChecked == true); }; page.Children.Add(roam);
             CheckBox avoidFullscreen = new CheckBox { Content = "全屏应用时隐藏桌面宠物", IsChecked = settings.AutoHideFullscreen, FontSize = 13, Margin = new Thickness(0, 12, 0, 0), Foreground = Ink };
             avoidFullscreen.Click += delegate { settings.AutoHideFullscreen = avoidFullscreen.IsChecked == true; SaveSettings(); if (!settings.AutoHideFullscreen && fullscreenHidden) { fullscreenHidden = false; ApplyPetVisibility(); } };
             page.Children.Add(avoidFullscreen);
@@ -1267,7 +1289,7 @@ namespace WestiePet
             home.Closed += delegate {
                 if (homeSource != null) { homeSource.RemoveHook(HomeWindowMessage); homeSource = null; }
                 SetHomeMoving(false);
-                home = null; homeStatus = null; homeTitle = null; homePetName = null; homeSleepButton = null; homePreview = null; breedChoice = null;
+                home = null; homeStatus = null; homeTitle = null; homePetName = null; homeSize = null; homeSleepButton = null; homePreview = null; breedChoice = null;
                 homeBreedDescription = null; homePetActionButton = null; roamOption = null; startup = null;
                 Array.Clear(companionNames, 0, companionNames.Length); Array.Clear(companionDetails, 0, companionDetails.Length);
                 if (!closing) nextAction = clock.Elapsed.TotalSeconds + 20; };

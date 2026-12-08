@@ -173,7 +173,11 @@ namespace WestiePet
         {
             string name = (value ?? "").Trim();
             if (name.Length == 0) return fallback;
-            return name.Length > 12 ? name.Substring(0, 12) : name;
+            if (name.Length <= 12) return name;
+            // Keep the existing UTF-16 length limit without splitting an emoji
+            // or another supplementary character into invalid XML text.
+            int length = char.IsHighSurrogate(name[11]) && char.IsLowSurrogate(name[12]) ? 11 : 12;
+            return name.Substring(0, length);
         }
         internal static string ReadBreed(string value)
         { return string.Equals((value ?? "").Trim(), "corgi", StringComparison.OrdinalIgnoreCase) ? "corgi" : "westie"; }
@@ -238,8 +242,8 @@ namespace WestiePet
                 };
                 PetWindow pet = new PetWindow(verify ? new PetSettings { Roam = false } : PetSettings.Load(), verify,
                     Array.IndexOf(args, "--autostart") >= 0);
-                app.Run(pet);
-                return pet.TestFailed ? 1 : 0;
+                int exitCode = app.Run(pet);
+                return pet.TestFailed ? 1 : exitCode;
             }
         }
     }
